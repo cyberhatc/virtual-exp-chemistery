@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Virtual Lab | Salt Analysis</title>
+    <style>
+        :root {
+            --lab-bench: #d1d8e0;
+            --water: rgba(173, 216, 230, 0.5);
+            --litmus-red: #ff4d4d;
+            --litmus-blue: #4d79ff;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+
+        /* --- DASHBOARD STYLE HEADER --- */
+        .header { width: 100%; max-width: 1000px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .back-btn { text-decoration: none; color: #007bff; font-weight: bold; }
+
+        /* --- LAB BENCH --- */
+        .lab-wrapper {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: 30px;
+            width: 100%;
+            max-width: 1000px;
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        /* Inventory / Chemicals */
+        .inventory {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px dashed #ccc;
+        }
+
+        .salt-bottle {
+            width: 80px;
+            height: 100px;
+            background: #eee;
+            border: 2px solid #555;
+            border-radius: 5px 5px 0 0;
+            margin: 20px auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: grab;
+            position: relative;
+        }
+
+        .salt-label { font-size: 10px; font-weight: bold; background: white; padding: 2px 5px; border: 1px solid #333; }
+
+        /* Animation Area */
+        .experiment-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+        }
+
+        .beaker {
+            width: 150px;
+            height: 180px;
+            border: 3px solid #333;
+            border-top: none;
+            border-radius: 0 0 20px 20px;
+            position: relative;
+            background: white;
+            overflow: hidden;
+            margin-top: 50px;
+        }
+
+        .water-level {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 60%;
+            background: var(--water);
+            transition: all 1s ease;
+        }
+
+        /* Particles for dissolution */
+        .particle {
+            position: absolute;
+            width: 5px;
+            height: 5px;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 50%;
+            opacity: 0;
+        }
+
+        .litmus-container {
+            display: flex;
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .litmus-strip {
+            width: 15px;
+            height: 80px;
+            cursor: pointer;
+            transition: transform 0.3s;
+            border: 1px solid rgba(0,0,0,0.1);
+        }
+
+        .strip-red { background: var(--litmus-red); }
+        .strip-blue { background: var(--litmus-blue); }
+
+        /* Feedback UI */
+        .feedback-box {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            width: 100%;
+            text-align: center;
+            font-weight: bold;
+            display: none;
+        }
+
+        .error { background: #ffebee; color: #c62828; }
+        .success { background: #e8f5e9; color: #2e7d32; }
+
+        /* Lab Record Table */
+        .lab-record {
+            width: 100%;
+            margin-top: 30px;
+            border-collapse: collapse;
+        }
+        .lab-record th, .lab-record td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        .lab-record th { background: #007bff; color: white; }
+
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <a href="../../dashboard.html" class="back-btn">← Back to Dashboard</a>
+    <h2>Qualitative Analysis of Salts</h2>
+    <div>Step: <span id="step-num">1</span>/3</div>
+</div>
+
+<div class="lab-wrapper">
+    <div class="inventory">
+        <p><strong>Step 1:</strong> Drag the salt into the beaker of distilled water.</p>
+        <div class="salt-bottle" draggable="true" id="salt-sample" ondragstart="drag(event)">
+            <div class="salt-label">Unknown Salt (A)</div>
+        </div>
+        
+        <div id="litmus-tools" style="display:none; margin-top:20px;">
+            <p><strong>Step 2:</strong> Dip litmus paper to test the solution.</p>
+            <div class="litmus-container">
+                <div class="litmus-strip strip-red" onclick="testLitmus('red')"></div>
+                <div class="litmus-strip strip-blue" onclick="testLitmus('blue')"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="experiment-area">
+        <div class="beaker" ondrop="drop(event)" ondragover="allowDrop(event)">
+            <div class="water-level" id="water"></div>
+            <div id="particles-container"></div>
+        </div>
+        
+        <div id="feedback" class="feedback-box"></div>
+
+        <div id="conclusion-ui" style="display:none; margin-top:30px; text-align:center;">
+            <h3>Conclusion</h3>
+            <p>Based on your observations, the salt is:</p>
+            <button onclick="checkConclusion('acidic')">Acidic</button>
+            <button onclick="checkConclusion('basic')">Basic</button>
+            <button onclick="checkConclusion('neutral')">Neutral</button>
+        </div>
+    </div>
+</div>
+
+<div style="width:100%; max-width:1000px; background:white; padding:30px; margin-top:20px; border-radius:15px;">
+    <h3>Laboratory Record</h3>
+    <table class="lab-record">
+        <tr><th>Experiment</th><th>Observation</th><th>Inference</th></tr>
+        <tr>
+            <td>Solubility Test</td>
+            <td id="obs-1">Waiting...</td>
+            <td id="inf-1">---</td>
+        </tr>
+        <tr>
+            <td>Litmus Paper Test</td>
+            <td id="obs-2">Waiting...</td>
+            <td id="inf-2">---</td>
+        </tr>
+    </table>
+</div>
+
+<script>
+    // Config: Change this to 'acidic', 'basic', or 'neutral' to change the secret salt
+    const SECRET_SALT_TYPE = 'basic'; 
+    let saltDissolved = false;
+    let litmusTested = false;
+
+    function allowDrop(ev) { ev.preventDefault(); }
+    function drag(ev) { ev.dataTransfer.setData("text", ev.target.id); }
+
+    function drop(ev) {
+        ev.preventDefault();
+        startDissolution();
+    }
+
+    function startDissolution() {
+        const feedback = document.getElementById('feedback');
+        document.getElementById('salt-sample').style.display = 'none';
+        
+        // Particle Animation
+        const container = document.getElementById('particles-container');
+        for(let i=0; i<20; i++) {
+            let p = document.createElement('div');
+            p.className = 'particle';
+            p.style.left = Math.random() * 100 + 25 + 'px';
+            p.style.top = '50px';
+            container.appendChild(p);
+            
+            p.animate([
+                { opacity: 1, transform: 'translateY(0px)' },
+                { opacity: 0, transform: `translateY(100px) translateX(${Math.random()*40-20}px)` }
+            ], { duration: 2000, fill: 'forwards', delay: i*50 });
+        }
+
+        setTimeout(() => {
+            saltDissolved = true;
+            document.getElementById('step-num').innerText = "2";
+            document.getElementById('obs-1').innerText = "Salt dissolves completely to form a clear solution.";
+            document.getElementById('inf-1').innerText = "Water soluble salt.";
+            document.getElementById('litmus-tools').style.display = 'block';
+            showFeedback("Success: Salt dissolved. Proceed to Litmus test.", "success");
+        }, 2500);
+    }
+
+    function testLitmus(color) {
+        if(!saltDissolved) {
+            showFeedback("Error: You cannot test dry salt. Dissolve it in water first!", "error");
+            return;
+        }
+
+        const strip = event.target;
+        strip.style.transform = "translateY(40px)";
+        
+        setTimeout(() => {
+            if(SECRET_SALT_TYPE === 'basic') {
+                if(color === 'red') {
+                    strip.style.backgroundColor = 'var(--litmus-blue)';
+                    document.getElementById('obs-2').innerText = "Red litmus turned Blue.";
+                    document.getElementById('inf-2').innerText = "Solution is Basic.";
+                } else {
+                    document.getElementById('obs-2').innerText = "No change in blue litmus.";
+                }
+            } else if (SECRET_SALT_TYPE === 'acidic') {
+                if(color === 'blue') {
+                    strip.style.backgroundColor = 'var(--litmus-red)';
+                    document.getElementById('obs-2').innerText = "Blue litmus turned Red.";
+                    document.getElementById('inf-2').innerText = "Solution is Acidic.";
+                } else {
+                    document.getElementById('obs-2').innerText = "No change in red litmus.";
+                }
+            }
+
+            litmusTested = true;
+            document.getElementById('step-num').innerText = "3";
+            document.getElementById('conclusion-ui').style.display = 'block';
+            strip.style.transform = "translateY(0px)";
+        }, 800);
+    }
+
+    function checkConclusion(choice) {
+        if(choice === SECRET_SALT_TYPE) {
+            alert("Correct! The salt undergoes hydrolysis to create a " + choice + " solution.\n\nExample: Sodium Carbonate (Basic) or Ammonium Chloride (Acidic).");
+            location.reload();
+        } else {
+            showFeedback("Incorrect Conclusion. Review your litmus observation!", "error");
+        }
+    }
+
+    function showFeedback(msg, type) {
+        const fb = document.getElementById('feedback');
+        fb.innerText = msg;
+        fb.className = "feedback-box " + type;
+        fb.style.display = "block";
+    }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro-Lab | Electrochemical Cell</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --zinc: #a1a1aa;
+            --copper: #fb923c;
+            --wire: #ef4444;
+            --indigo: #6366f1;
+        }
+
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: #f8fafc; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        
+        .lab-layout { display: grid; grid-template-columns: 300px 1fr 320px; gap: 20px; width: 100%; max-width: 1400px; height: 80vh; }
+
+        .sidebar { background: var(--panel); border-radius: 16px; padding: 20px; border: 1px solid rgba(255,255,255,0.1); display: flex; flex-direction: column; gap: 15px; }
+
+        /* --- CELL STAGE --- */
+        .stage { background: radial-gradient(circle, #334155 0%, #0f172a 100%); border-radius: 16px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+
+        .voltmeter { width: 120px; height: 80px; background: #000; border: 3px solid #475569; border-radius: 8px; margin-bottom: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #22c55e; font-family: monospace; font-size: 24px; text-shadow: 0 0 10px #22c55e; }
+
+        .cell-setup { display: flex; gap: 60px; align-items: flex-end; position: relative; }
+
+        .beaker { width: 140px; height: 160px; border: 3px solid rgba(255,255,255,0.3); border-top: none; border-radius: 0 0 20px 20px; position: relative; background: rgba(255,255,255,0.05); }
+
+        .liquid { position: absolute; bottom: 0; width: 100%; height: 70%; background: rgba(56, 189, 248, 0.2); transition: 0.5s; border-radius: 0 0 17px 17px; }
+
+        .electrode { width: 25px; height: 180px; position: absolute; top: -40px; left: 50%; transform: translateX(-50%); z-index: 5; transition: 0.3s; }
+
+        .salt-bridge { width: 100px; height: 60px; border: 12px solid #e2e8f0; border-bottom: none; border-radius: 50px 50px 0 0; position: absolute; top: 60px; left: 50%; transform: translateX(-50%); opacity: 0; transition: 0.5s; z-index: 2; }
+
+        /* --- ELECTRON FLOW --- */
+        .wire { position: absolute; top: -40px; width: 200px; height: 2px; background: var(--wire); left: 50%; transform: translateX(-50%); }
+        .electron { width: 8px; height: 8px; background: #fbbf24; border-radius: 50%; position: absolute; top: -4px; box-shadow: 0 0 10px #fbbf24; display: none; }
+
+        @keyframes flow { from { left: 0%; } to { left: 100%; } }
+
+        .btn { background: var(--indigo); color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .btn:hover { filter: brightness(1.2); }
+        
+        .control-box { background: rgba(0,0,0,0.2); padding: 10px; border-radius: 8px; font-size: 13px; }
+        select, input { width: 100%; background: #334155; color: white; border: none; padding: 8px; border-radius: 4px; margin-top: 5px; }
+
+    </style>
+</head>
+<body>
+
+<h2 style="color: var(--indigo); margin-bottom: 15px;">Electrochemistry: Redox Energy Conversion</h2>
+
+<div class="lab-layout">
+    <div class="sidebar">
+        <h3>Cell Components</h3>
+        <div class="control-box">
+            <label>Anode Material (-)</label>
+            <select id="anode-mat" onchange="updateCell()">
+                <option value="Zn">Zinc (Zn)</option>
+                <option value="Mg">Magnesium (Mg)</option>
+                <option value="Cu">Copper (Cu)</option>
+            </select>
+        </div>
+        <div class="control-box">
+            <label>Cathode Material (+)</label>
+            <select id="cathode-mat" onchange="updateCell()">
+                <option value="Cu">Copper (Cu)</option>
+                <option value="Ag">Silver (Ag)</option>
+                <option value="Zn">Zinc (Zn)</option>
+            </select>
+        </div>
+        <div class="control-box">
+            <label>Concentration (M)</label>
+            <input type="range" id="conc" min="0.1" max="2.0" step="0.1" value="1.0" oninput="updateCell()">
+            <div style="text-align: center;" id="conc-val">1.0 M</div>
+        </div>
+        <button class="btn" onclick="addSaltBridge()">INSERT SALT BRIDGE</button>
+        <button class="btn" style="background:#475569;" onclick="resetLab()">RESET CELL</button>
+    </div>
+
+    <div class="stage">
+        <div class="voltmeter">
+            <div id="v-read">0.00</div>
+            <div style="font-size: 10px; color: #475569;">VOLTS (V)</div>
+        </div>
+
+        <div class="cell-setup">
+            <div class="wire"><div class="electron" id="e-particle"></div></div>
+            <div class="salt-bridge" id="s-bridge"></div>
+
+            <div class="beaker">
+                <div class="electrode" id="left-el" style="background: var(--zinc);"></div>
+                <div class="liquid" id="left-liq"></div>
+                <div style="position:absolute; bottom:-30px; width:100%; text-align:center; font-size:12px;" id="anode-label">ZnSO4</div>
+            </div>
+
+            <div class="beaker">
+                <div class="electrode" id="right-el" style="background: var(--copper);"></div>
+                <div class="liquid" id="right-liq" style="background: rgba(56, 189, 248, 0.4);"></div>
+                <div style="position:absolute; bottom:-30px; width:100%; text-align:center; font-size:12px;" id="cathode-label">CuSO4</div>
+            </div>
+        </div>
+
+        <div id="reaction-hud" style="margin-top: 60px; font-family: monospace; color: var(--indigo); font-size: 14px; text-align: center;">
+            Connect Salt Bridge to start reaction.
+        </div>
+    </div>
+
+    <div class="sidebar">
+        <h3>Redox Monitor</h3>
+        <div style="font-size: 13px; line-height: 1.6;">
+            <div style="color: #fb7185;"><b>Oxidation (Anode):</b><br> <span id="ox-eq">...</span></div>
+            <div style="color: #38bdf8; margin-top: 10px;"><b>Reduction (Cathode):</b><br> <span id="red-eq">...</span></div>
+        </div>
+        <hr style="border:0; border-top:1px solid #444;">
+        <h4>Performance Log</h4>
+        <div id="log" style="font-size: 11px; color: #94a3b8; height: 150px; overflow-y: auto;">
+            - Awaiting circuit completion...
+        </div>
+    </div>
+</div>
+
+
+
+<div style="width: 100%; max-width: 1400px; margin-top: 20px; background: var(--panel); padding: 30px; border-radius: 16px;">
+    <h3>Understanding the Energy Conversion</h3>
+    <p>In an electrochemical cell, a <b>spontaneous redox reaction</b> occurs. The metal with the lower reduction potential (more reactive) acts as the <b>Anode</b> and loses electrons. These electrons travel through the external circuit to the <b>Cathode</b>, where ions in the solution gain them. This flow of electrons is what we measure as electric current.</p>
+    
+    
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px;">
+        <div style="background: rgba(0,0,0,0.2); padding: 15px; border-radius: 8px;">
+            <h4 style="color: var(--indigo);">Role of the Salt Bridge</h4>
+            <p style="font-size: 14px;">The salt bridge (containing an electrolyte like $KCl$) maintains <b>electrical neutrality</b>. Without it, positive charge would build up in the anode beaker and negative charge in the cathode beaker, stopping the reaction instantly.</p>
+        </div>
+        <div style="background: rgba(0,0,0,0.2); padding: 15px; border-radius: 8px;">
+            <h4 style="color: var(--indigo);">Factors Affecting Voltage</h4>
+            <ul style="font-size: 14px;">
+                <li><b>Electrode Potential:</b> Larger difference in reactivity = higher voltage.</li>
+                <li><b>Concentration:</b> Higher electrolyte concentration usually increases efficiency (up to a limit).</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<script>
+    let saltBridgeIn = false;
+    const potentials = { "Zn": -0.76, "Mg": -2.37, "Cu": 0.34, "Ag": 0.80 };
+    const colors = { "Zn": "#a1a1aa", "Mg": "#e2e8f0", "Cu": "#fb923c", "Ag": "#f8fafc" };
+    const liqColors = { "Zn": "rgba(161, 161, 170, 0.2)", "Cu": "rgba(56, 189, 248, 0.4)", "Mg": "rgba(226, 232, 240, 0.2)", "Ag": "rgba(248, 250, 252, 0.2)" };
+
+    function updateCell() {
+        const anode = document.getElementById('anode-mat').value;
+        const cathode = document.getElementById('cathode-mat').value;
+        const conc = document.getElementById('conc').value;
+        
+        document.getElementById('conc-val').innerText = conc + " M";
+        document.getElementById('left-el').style.background = colors[anode];
+        document.getElementById('right-el').style.background = colors[cathode];
+        document.getElementById('left-liq').style.background = liqColors[anode];
+        document.getElementById('right-liq').style.background = liqColors[cathode];
+        document.getElementById('anode-label').innerText = anode + "SO4";
+        document.getElementById('cathode-label').innerText = cathode + "SO4";
+
+        if(saltBridgeIn) calculateVoltage();
+    }
+
+    function addSaltBridge() {
+        saltBridgeIn = true;
+        document.getElementById('s-bridge').style.opacity = "1";
+        document.getElementById('e-particle').style.display = "block";
+        document.getElementById('e-particle').style.animation = "flow 2s infinite linear";
+        calculateVoltage();
+    }
+
+    function calculateVoltage() {
+        const aMat = document.getElementById('anode-mat').value;
+        const cMat = document.getElementById('cathode-mat').value;
+        const conc = parseFloat(document.getElementById('conc').value);
+        
+        const eAnode = potentials[aMat];
+        const eCathode = potentials[cMat];
+        
+        // ECell = ECathode - EAnode
+        let voltage = eCathode - eAnode;
+        
+        // Add simple concentration effect (Nernst-ish)
+        voltage += (Math.log10(conc) * 0.02);
+
+        if(voltage <= 0) {
+            document.getElementById('v-read').innerText = "0.00";
+            document.getElementById('reaction-hud').innerText = "Inefficient setup: Potential is zero or negative.";
+            document.getElementById('e-particle').style.display = "none";
+        } else {
+            document.getElementById('v-read').innerText = voltage.toFixed(2);
+            document.getElementById('reaction-hud').innerText = "Cell Active: Converting Chemical Energy to Electricity";
+            updateEquations(aMat, cMat);
+            logData(aMat, cMat, voltage);
+        }
+    }
+
+    function updateEquations(a, c) {
+        document.getElementById('ox-eq').innerText = `${a} → ${a}²⁺ + 2e⁻`;
+        document.getElementById('red-eq').innerText = `${c}²⁺ + 2e⁻ → ${c}`;
+    }
+
+    function logData(a, c, v) {
+        const log = document.getElementById('log');
+        const entry = document.createElement('div');
+        entry.innerText = `• ${a}-${c} Cell: ${v.toFixed(2)}V @ ${document.getElementById('conc').value}M`;
+        log.prepend(entry);
+    }
+
+    function resetLab() {
+        location.reload();
+    }
+
+    updateCell();
+</script>
+
+</body>
+</html>

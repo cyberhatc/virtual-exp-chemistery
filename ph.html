@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro-Lab | pH & Indicators</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --text: #f8fafc;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .lab-workspace {
+            display: grid;
+            grid-template-columns: 280px 1fr 320px;
+            gap: 20px;
+            width: 95vw;
+            height: 85vh;
+            background: var(--card-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 24px;
+            padding: 24px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        /* --- LEFT SIDEBAR (INVENTORY) --- */
+        .inventory {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 16px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .chemical-bottle {
+            background: linear-gradient(145deg, #334155, #1e293b);
+            padding: 15px;
+            border-radius: 12px;
+            cursor: grab;
+            border: 1px solid rgba(255,255,255,0.05);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: 0.2s;
+        }
+
+        .chemical-bottle:hover {
+            transform: scale(1.02);
+            border-color: var(--primary);
+            box-shadow: 0 0 15px rgba(99, 102, 241, 0.3);
+        }
+
+        .bottle-icon { width: 12px; height: 30px; border-radius: 2px; }
+
+        /* --- CENTER AREA (BEAKER) --- */
+        .experiment-stage {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .beaker-container {
+            position: relative;
+            width: 200px;
+            height: 250px;
+        }
+
+        .beaker-glass {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border: 4px solid rgba(255,255,255,0.2);
+            border-top: none;
+            border-radius: 0 0 40px 40px;
+            z-index: 5;
+            background: linear-gradient(to right, rgba(255,255,255,0.1), transparent, rgba(255,255,255,0.1));
+        }
+
+        .liquid-fill {
+            position: absolute;
+            bottom: 5px;
+            left: 5px;
+            right: 5px;
+            height: 60%;
+            background: rgba(186, 230, 253, 0.4);
+            border-radius: 0 0 35px 35px;
+            transition: background-color 1.5s ease;
+            z-index: 2;
+        }
+
+        /* Digital pH Probe */
+        #ph-probe {
+            position: absolute;
+            top: -150px;
+            width: 140px;
+            transition: 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 10;
+        }
+
+        .probe-body {
+            background: #1e293b;
+            padding: 10px;
+            border-radius: 8px;
+            border: 2px solid #475569;
+            text-align: center;
+        }
+
+        .probe-screen {
+            background: #000;
+            color: #22c55e;
+            font-family: 'Courier New', monospace;
+            font-size: 20px;
+            padding: 5px;
+            border-radius: 4px;
+            margin-bottom: 5px;
+            text-shadow: 0 0 5px #22c55e;
+        }
+
+        /* --- RIGHT SIDEBAR (DATA) --- */
+        .data-panel {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 16px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .log-box {
+            flex-grow: 1;
+            background: rgba(0,0,0,0.2);
+            border-radius: 8px;
+            padding: 10px;
+            font-size: 13px;
+            color: #94a3b8;
+            overflow-y: auto;
+            margin-bottom: 15px;
+        }
+
+        .conclusion-area select {
+            width: 100%;
+            padding: 12px;
+            background: #334155;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .btn-primary:hover { background: #4f46e5; }
+
+        .hint { font-size: 12px; color: #64748b; margin-top: 10px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="lab-workspace">
+    <div class="inventory">
+        <h3 style="margin:0 0 10px 0;">Indicators</h3>
+        <div class="chemical-bottle" draggable="true" ondragstart="drag(event)" id="phenol">
+            <div class="bottle-icon" style="background: #fda4af;"></div>
+            <span>Phenolphthalein</span>
+        </div>
+        <div class="chemical-bottle" draggable="true" ondragstart="drag(event)" id="methyl">
+            <div class="bottle-icon" style="background: #fbbf24;"></div>
+            <span>Methyl Orange</span>
+        </div>
+        <div class="chemical-bottle" draggable="true" ondragstart="drag(event)" id="bl-litmus">
+            <div class="bottle-icon" style="background: #60a5fa;"></div>
+            <span>Blue Litmus</span>
+        </div>
+        <div class="chemical-bottle" draggable="true" ondragstart="drag(event)" id="rd-litmus">
+            <div class="bottle-icon" style="background: #f87171;"></div>
+            <span>Red Litmus</span>
+        </div>
+        
+        <h3 style="margin:20px 0 10px 0;">Equipment</h3>
+        <button class="btn-primary" style="background:#475569;" onclick="toggleProbe()">Toggle pH Probe</button>
+    </div>
+
+    <div class="experiment-stage">
+        <div id="ph-probe">
+            <div class="probe-body">
+                <div class="probe-screen" id="ph-display">--.--</div>
+                <div style="font-size: 9px; color: #94a3b8;">AUTO-SCAN</div>
+            </div>
+            <div style="width:8px; height:100px; background:#64748b; margin:0 auto; border-radius:0 0 4px 4px;"></div>
+        </div>
+
+        <div class="beaker-container" ondrop="drop(event)" ondragover="allowDrop(event)">
+            <div class="beaker-glass"></div>
+            <div class="liquid-fill" id="liquid"></div>
+        </div>
+        
+        <div style="margin-top:20px; text-align:center;">
+            <div style="font-size: 12px; color: var(--primary); letter-spacing: 2px;">SAMPLE ID</div>
+            <div style="font-size: 24px; font-weight: bold;">S-402 (Unknown)</div>
+        </div>
+    </div>
+
+    <div class="data-panel">
+        <h3 style="margin:0 0 10px 0;">Observations</h3>
+        <div class="log-box" id="log">
+            No data recorded...
+        </div>
+
+        <div class="conclusion-area">
+            <select id="final-choice">
+                <option value="">Conclusion...</option>
+                <option value="acid">Acidic Solution</option>
+                <option value="base">Basic Solution</option>
+                <option value="neutral">Neutral Solution</option>
+            </select>
+            <button class="btn-primary" style="width:100%" onclick="submit()">Verify Analysis</button>
+            <div id="feedback" style="margin-top:10px; font-size:14px; text-align:center;"></div>
+        </div>
+        <div class="hint">Tip: Use at least two tests for higher accuracy.</div>
+    </div>
+</div>
+
+
+
+<script>
+    // --- APP LOGIC ---
+    const types = ['acid', 'base', 'neutral'];
+    const currentType = types[Math.floor(Math.random() * types.length)];
+    const phValue = currentType === 'acid' ? 2.8 : (currentType === 'base' ? 12.4 : 7.0);
+    
+    let isProbeDown = false;
+    let tests = 0;
+
+    function allowDrop(ev) { ev.preventDefault(); }
+    function drag(ev) { ev.dataTransfer.setData("text", ev.target.id); }
+
+    function drop(ev) {
+        ev.preventDefault();
+        const id = ev.dataTransfer.getData("text");
+        useIndicator(id);
+    }
+
+    function useIndicator(id) {
+        const liquid = document.getElementById('liquid');
+        const log = document.getElementById('log');
+        if(tests === 0) log.innerHTML = "";
+        
+        let observation = "";
+        
+        if(id === 'phenol') {
+            if(currentType === 'base') {
+                liquid.style.backgroundColor = "rgba(255, 20, 147, 0.7)";
+                observation = "Phenolphthalein: Deep Pink color observed.";
+            } else {
+                observation = "Phenolphthalein: Remained Colorless.";
+            }
+        } else if(id === 'methyl') {
+            if(currentType === 'acid') {
+                liquid.style.backgroundColor = "rgba(255, 69, 0, 0.7)";
+                observation = "Methyl Orange: Turned Bright Red.";
+            } else if(currentType === 'base') {
+                liquid.style.backgroundColor = "rgba(255, 215, 0, 0.7)";
+                observation = "Methyl Orange: Turned Yellow.";
+            } else {
+                observation = "Methyl Orange: No change (Orange).";
+            }
+        } else if(id === 'bl-litmus') {
+            if(currentType === 'acid') {
+                observation = "Blue Litmus: Strips turned Red.";
+                liquid.style.backgroundColor = "rgba(255, 100, 100, 0.4)";
+            } else {
+                observation = "Blue Litmus: No change.";
+            }
+        } else if(id === 'rd-litmus') {
+            if(currentType === 'base') {
+                observation = "Red Litmus: Strips turned Blue.";
+                liquid.style.backgroundColor = "rgba(100, 100, 255, 0.4)";
+            } else {
+                observation = "Red Litmus: No change.";
+            }
+        }
+
+        log.innerHTML += `<div>• ${observation}</div>`;
+        tests++;
+    }
+
+    function toggleProbe() {
+        const probe = document.getElementById('ph-probe');
+        const display = document.getElementById('ph-display');
+        
+        if(!isProbeDown) {
+            probe.style.top = "80px";
+            isProbeDown = true;
+            // "Scanning" animation
+            let i = 0;
+            let interval = setInterval(() => {
+                display.innerText = (Math.random()*14).toFixed(2);
+                i++;
+                if(i > 10) {
+                    clearInterval(interval);
+                    display.innerText = phValue.toFixed(2);
+                    if(tests === 0) document.getElementById('log').innerHTML = "";
+                    document.getElementById('log').innerHTML += `<div>• pH Meter: Read ${phValue.toFixed(2)}</div>`;
+                    tests++;
+                }
+            }, 80);
+        } else {
+            probe.style.top = "-150px";
+            isProbeDown = false;
+            display.innerText = "--.--";
+        }
+    }
+
+    function submit() {
+        const choice = document.getElementById('final-choice').value;
+        const feedback = document.getElementById('feedback');
+        
+        if(!choice) return;
+        if(tests === 0) {
+            feedback.style.color = "#fbbf24";
+            feedback.innerText = "Error: Run tests first.";
+            return;
+        }
+
+        if(choice === currentType) {
+            feedback.style.color = "#22c55e";
+            feedback.innerText = "✓ Correct Identification!";
+        } else {
+            feedback.style.color = "#ef4444";
+            feedback.innerText = "✗ Incorrect Analysis.";
+        }
+    }
+</script>
+
+</body>
+</html>

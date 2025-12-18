@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Virtual Lab: Acid-Base Titration</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #f4f4f9;
+            --glass-border: #333;
+            --titrant-color: #a8d5e2; /* Light Blue for NaOH */
+            --analyte-color: #f0f8ff; /* Clear/White for HCl */
+            --indicator-color: #ffb7b2; /* Pink for Phenolphthalein */
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+
+        /* --- LAYOUT GRID --- */
+        .lab-container {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        /* --- LEFT COLUMN: APPARATUS --- */
+        .apparatus-zone {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            background: #fafafa;
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid #eee;
+        }
+
+        /* 1. THE BURETTE */
+        .burette-wrapper {
+            position: relative;
+            width: 50px;
+            height: 350px;
+            margin-bottom: 5px;
+        }
+
+        .burette-glass {
+            width: 24px;
+            height: 100%;
+            border: 2px solid var(--glass-border);
+            border-bottom: none; /* Open at bottom for tip */
+            background: rgba(255,255,255,0.9);
+            position: absolute;
+            left: 10px;
+            overflow: hidden; /* Clips the liquid inside */
+            z-index: 2;
+        }
+
+        .burette-liquid {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 100%; /* Starts full */
+            background-color: var(--titrant-color);
+            transition: height 0.3s linear;
+        }
+
+        /* Burette Scale (Tick Marks) */
+        .burette-scale {
+            position: absolute;
+            left: 38px; /* To the right of the tube */
+            top: 0;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            font-size: 10px;
+            color: #555;
+            z-index: 3;
+        }
+        .tick-major { border-top: 1px solid black; width: 8px; position: relative; }
+        .tick-major span { position: absolute; right: -15px; top: -6px; }
+        .tick-minor { border-top: 1px solid #999; width: 4px; }
+
+        .stopcock {
+            width: 30px;
+            height: 12px;
+            background: #444;
+            border-radius: 4px;
+            margin-top: -2px;
+            z-index: 4;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .stopcock:active { transform: scale(0.9); }
+
+        .burette-tip {
+            width: 6px;
+            height: 25px;
+            background: rgba(255,255,255,0.8);
+            border: 2px solid var(--glass-border);
+            border-top: none;
+            margin-top: -2px;
+            z-index: 1;
+        }
+
+        /* 2. THE DROP ANIMATION */
+        .drop {
+            width: 8px;
+            height: 8px;
+            background: var(--titrant-color);
+            border-radius: 50%;
+            position: absolute;
+            top: 380px; /* Start at tip */
+            opacity: 0;
+            z-index: 5;
+        }
+        @keyframes dropFall {
+            0% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(140px); opacity: 0; } /* Falls into flask */
+        }
+        .falling { animation: dropFall 0.5s linear forwards; }
+
+        /* 3. THE FLASK (MASKING METHOD) */
+        .flask-wrapper {
+            position: relative;
+            width: 140px;
+            height: 160px;
+            margin-top: 10px;
+        }
+
+        /* The Liquid Rect (Behind the mask) */
+        .flask-liquid-container {
+            position: absolute;
+            bottom: 5px;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            overflow: hidden; /* Crucial */
+        }
+        .flask-liquid-fill {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 30px; /* Starting Height */
+            background-color: var(--analyte-color);
+            transition: height 0.3s, background-color 0.5s;
+        }
+
+        /* The Mask (White overlay with a transparent flask hole) */
+        /* This is an SVG that sits ON TOP of the liquid to give the shape */
+        .flask-mask {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            pointer-events: none; /* Let clicks pass through if needed */
+        }
+
+        /* --- RIGHT COLUMN: DATA --- */
+        .data-zone {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        .readout-panel {
+            background: #222;
+            color: #0f0;
+            font-family: 'Courier New', monospace;
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        /* --- BOTTOM: MANUAL --- */
+        .lab-manual {
+            max-width: 1200px;
+            margin: 30px auto;
+            background: white;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        h3 { border-bottom: 2px solid #007bff; padding-bottom: 10px; color: #007bff; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        th { background-color: #f8f9fa; }
+    </style>
+</head>
+<body>
+
+    <h1 style="text-align:center; color:#2c3e50;">Experiment 1: Acid-Base Titration</h1>
+
+    <div class="lab-container">
+        
+        <div class="apparatus-zone">
+            <div class="burette-wrapper">
+                <div class="burette-glass">
+                    <div class="burette-liquid" id="buretteLevel"></div>
+                </div>
+                <div class="burette-scale" id="scaleContainer"></div>
+            </div>
+            
+            <div class="stopcock" onclick="addDrop()" title="Click to Release Drop"></div>
+            <div class="burette-tip"></div>
+            
+            <div id="drop" class="drop"></div>
+
+            <div class="flask-wrapper">
+                <div class="flask-liquid-container">
+                    <div class="flask-liquid-fill" id="flaskContent"></div>
+                </div>
+
+                <svg class="flask-mask" viewBox="0 0 140 160">
+                    <defs>
+                        <mask id="flask-cutout">
+                            <rect width="100%" height="100%" fill="white"/>
+                            <path d="M55,0 L85,0 L85,60 L125,145 Q130,155 115,155 L25,155 Q10,155 15,145 L55,60 Z" fill="black"/>
+                        </mask>
+                    </defs>
+                    <rect width="100%" height="100%" fill="#fafafa" mask="url(#flask-cutout)"/>
+                    
+                    <path d="M55,0 L85,0 L85,60 L125,145 Q130,155 115,155 L25,155 Q10,155 15,145 L55,60 Z" 
+                          fill="none" stroke="#333" stroke-width="3"/>
+                </svg>
+            </div>
+            <div style="margin-top:5px; font-weight:bold; color:#666;">Analyte: HCl</div>
+        </div>
+
+        <div class="data-zone">
+            <div class="readout-panel">
+                <div>> SYSTEM: READY</div>
+                <div>> BURETTE READING: <span id="val-vol">0.0</span> mL</div>
+                <div>> pH SENSOR: <span id="val-ph">1.00</span></div>
+                <div id="status-msg" style="color: #ffcc00; margin-top:5px;"></div>
+            </div>
+            <canvas id="titrationChart"></canvas>
+            <button onclick="window.location.reload()" style="padding:10px; background:#444; color:white; border:none; border-radius:4px; cursor:pointer;">Reset Experiment</button>
+        </div>
+    </div>
+
+    <div class="lab-manual">
+        <h3>Experiment Details</h3>
+        
+        <h4>1. Objective</h4>
+        <p>To determine the concentration of a Hydrochloric Acid ($HCl$) solution by titrating it against a standard Sodium Hydroxide ($NaOH$) solution.</p>
+
+        <h4>2. Apparatus & Chemicals</h4>
+        <ul>
+            <li><strong>Burette:</strong> Filled with $0.1M\ NaOH$ (Titrant).</li>
+            <li><strong>Conical Flask:</strong> Contains $10\text{ mL}$ of $0.1M\ HCl$ (Analyte).</li>
+            <li><strong>Indicator:</strong> Phenolphthalein (Colorless in acid, Pink in base).</li>
+        </ul>
+
+        <h4>3. Chemical Equation</h4>
+        <p style="font-size: 1.2em; background: #eee; padding: 10px; display: inline-block;">
+            $$HCl_{(aq)} + NaOH_{(aq)} \rightarrow NaCl_{(aq)} + H_2O_{(l)}$$
+        </p>
+
+        <h4>4. Theory & Observation Table</h4>
+        <p>The reaction neutralizes the acid. At the <strong>Equivalence Point</strong>, the moles of acid equal the moles of base. Since we are using strong acid and strong base, the pH at equivalence is 7.0.</p>
+        
+        <table>
+            <thead>
+                <tr>
+                    <th>Volume NaOH Added (mL)</th>
+                    <th>Color of Solution</th>
+                    <th>pH Value</th>
+                    <th>State</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>0 - 9.9 mL</td>
+                    <td>Colorless</td>
+                    <td>1.0 - 3.0</td>
+                    <td>Acidic (Excess H+)</td>
+                </tr>
+                <tr>
+                    <td>10.0 mL</td>
+                    <td>Light Pink (Faint)</td>
+                    <td>7.0</td>
+                    <td>Neutral (Equivalence)</td>
+                </tr>
+                <tr>
+                    <td>> 10.1 mL</td>
+                    <td>Dark Pink</td>
+                    <td>11.0 - 13.0</td>
+                    <td>Basic (Excess OH-)</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        // --- 1. SETUP BURETTE SCALE ---
+        const scaleContainer = document.getElementById('scaleContainer');
+        for (let i = 0; i <= 25; i++) {
+            let tick = document.createElement('div');
+            // Major tick every 5mL, Minor otherwise
+            if (i % 5 === 0) {
+                tick.className = 'tick-major';
+                tick.innerHTML = `<span>${i}</span>`;
+            } else {
+                tick.className = 'tick-minor';
+            }
+            // Distribute vertically (350px height total)
+            // But the scale logic needs to match height percent
+            tick.style.marginBottom = "auto"; 
+            scaleContainer.appendChild(tick);
+        }
+
+        // --- 2. EXPERIMENT LOGIC ---
+        let volAdded = 0;
+        const maxVol = 25;
+        let ph = 1.0;
+        const ctx = document.getElementById('titrationChart').getContext('2d');
+
+        // Chart Init
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [0],
+                datasets: [{
+                    label: 'pH vs Volume',
+                    data: [1],
+                    borderColor: '#007bff',
+                    backgroundColor: 'rgba(0,123,255,0.1)',
+                    tension: 0.3,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    x: { title: {display:true, text:'Volume NaOH (mL)'}, min:0, max:25 },
+                    y: { title: {display:true, text:'pH'}, min:0, max:14 }
+                }
+            }
+        });
+
+        function addDrop() {
+            if (volAdded >= maxVol) return;
+
+            // ANIMATION: Drop falls
+            const drop = document.getElementById('drop');
+            drop.classList.remove('falling');
+            void drop.offsetWidth; // Trigger reflow
+            drop.classList.add('falling');
+
+            // DELAY: Update data when drop hits flask (approx 500ms)
+            setTimeout(() => {
+                volAdded += 0.5; // Increment
+                calculatePH(volAdded);
+                updateVisuals();
+            }, 500);
+        }
+
+        function calculatePH(v) {
+            // Chemistry Math: 10mL 0.1M HCl vs 0.1M NaOH
+            const vAcid = 10;
+            const M = 0.1;
+            
+            if (v < vAcid) {
+                // Acidic Region
+                let molesH = (vAcid * M) - (v * M);
+                let totalVol = vAcid + v;
+                ph = -Math.log10(molesH/totalVol);
+            } else if (v === vAcid) {
+                // Equivalence
+                ph = 7.00;
+            } else {
+                // Basic Region
+                let molesOH = (v * M) - (vAcid * M);
+                let totalVol = vAcid + v;
+                let pOH = -Math.log10(molesOH/totalVol);
+                ph = 14 - pOH;
+            }
+        }
+
+        function updateVisuals() {
+            // 1. Text Data
+            document.getElementById('val-vol').innerText = volAdded.toFixed(1);
+            document.getElementById('val-ph').innerText = ph.toFixed(2);
+
+            // 2. Burette Liquid (Decreases)
+            // Calculate percentage of empty space
+            let percentEmpty = (volAdded / maxVol) * 100;
+            document.getElementById('buretteLevel').style.height = (100 - percentEmpty) + "%";
+
+            // 3. Flask Liquid (Increases & Changes Color)
+            // Liquid rises: Start at 30px, add 2px per mL
+            let newHeight = 30 + (volAdded * 3);
+            if(newHeight > 130) newHeight = 130;
+            
+            const flaskDiv = document.getElementById('flaskContent');
+            flaskDiv.style.height = newHeight + "px";
+
+            // Color Change Logic
+            if (ph >= 8.2) {
+                flaskDiv.style.backgroundColor = "var(--indicator-color)"; // Pink
+                document.getElementById('status-msg').innerText = "ENDPOINT REACHED!";
+            } else {
+                flaskDiv.style.backgroundColor = "var(--analyte-color)"; // Clear
+                document.getElementById('status-msg').innerText = "";
+            }
+
+            // 4. Update Graph
+            chart.data.labels.push(volAdded);
+            chart.data.datasets[0].data.push(ph);
+            chart.update();
+        }
+    </script>
+</body>
+</html>

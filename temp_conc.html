@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro-Lab | Reaction Kinetics</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --slate-900: #0f172a;
+            --slate-800: #1e293b;
+            --indigo: #6366f1;
+            --emerald: #10b981;
+            --accent: #f59e0b;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--slate-900);
+            color: #f8fafc;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .lab-grid {
+            display: grid;
+            grid-template-columns: 320px 1fr 350px;
+            gap: 20px;
+            width: 100%;
+            max-width: 1400px;
+            height: 80vh;
+        }
+
+        /* --- PANELS --- */
+        .panel {
+            background: var(--slate-800);
+            border-radius: 16px;
+            padding: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .control-group {
+            background: rgba(15, 23, 42, 0.5);
+            padding: 15px;
+            border-radius: 12px;
+        }
+
+        input[type="range"] { width: 100%; accent-color: var(--indigo); }
+
+        /* --- STAGE AREA --- */
+        .stage {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            background: radial-gradient(circle, #334155 0%, #0f172a 100%);
+            border-radius: 16px;
+        }
+
+        .equation-overlay {
+            position: absolute;
+            top: 20px;
+            background: rgba(0,0,0,0.4);
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            border: 1px solid var(--indigo);
+            color: var(--indigo);
+        }
+
+        .flask-area {
+            position: relative;
+            width: 250px;
+            height: 250px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .reaction-cross {
+            position: absolute;
+            width: 80px;
+            height: 80px;
+            background: 
+                linear-gradient(90deg, transparent 45%, #000 45%, #000 55%, transparent 55%),
+                linear-gradient(0deg, transparent 45%, #000 45%, #000 55%, transparent 55%);
+            z-index: 1;
+        }
+
+        .flask-svg {
+            width: 180px;
+            z-index: 3;
+            filter: drop-shadow(0 0 10px rgba(255,255,255,0.1));
+        }
+
+        .liquid-cloud {
+            position: absolute;
+            bottom: 45px;
+            width: 120px;
+            height: 80px;
+            background: #fff;
+            border-radius: 50% 50% 20% 20%;
+            opacity: 0;
+            z-index: 2;
+            transition: opacity 0.1s linear;
+        }
+
+        .stopwatch {
+            font-family: 'Courier New', monospace;
+            font-size: 48px;
+            background: #000;
+            padding: 10px 20px;
+            border-radius: 8px;
+            color: var(--accent);
+            border: 2px solid #444;
+            margin-bottom: 20px;
+        }
+
+        /* --- DATA --- */
+        .results-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            margin-top: 15px;
+        }
+        .results-table th, .results-table td {
+            border: 1px solid #475569;
+            padding: 8px;
+            text-align: center;
+        }
+
+        .btn {
+            background: var(--indigo);
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .btn:hover { background: #4f46e5; }
+        .btn:disabled { background: #475569; cursor: not-allowed; }
+
+        #collision-sim {
+            width: 100%;
+            height: 100px;
+            background: #000;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+
+        /* --- LAB MANUAL --- */
+        .lab-manual {
+            width: 100%;
+            max-width: 1400px;
+            margin-top: 40px;
+            background: var(--slate-800);
+            padding: 30px;
+            border-radius: 16px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+    </style>
+</head>
+<body>
+
+<div class="lab-grid">
+    <div class="panel">
+        <h3 style="margin:0; color:var(--indigo);">Parameters</h3>
+        
+        <div class="control-group">
+            <label>Concentration: <span id="conc-val">1.0</span> M</label>
+            <input type="range" id="input-conc" min="0.5" max="3.0" step="0.5" value="1.0">
+        </div>
+
+        <div class="control-group">
+            <label>Temperature: <span id="temp-val">25</span> °C</label>
+            <input type="range" id="input-temp" min="20" max="80" step="10" value="25">
+        </div>
+
+        <div class="control-group">
+            <label>Catalyst Status</label><br>
+            <select id="input-catalyst" style="width:100%; padding:8px; background:#334155; color:white; border:none; border-radius:4px; margin-top:5px;">
+                <option value="none">No Catalyst</option>
+                <option value="added">MnO2 Catalyst Added</option>
+            </select>
+        </div>
+
+        <button class="btn" id="start-btn" onclick="startReaction()">START REACTION</button>
+        
+        <div class="control-group">
+            <div style="font-size: 11px; color:var(--accent);">COLLISION THEORY VISUALIZER</div>
+            <canvas id="collision-sim"></canvas>
+        </div>
+    </div>
+
+    <div class="stage">
+        <div class="equation-overlay">
+            Na<sub>2</sub>S<sub>2</sub>O<sub>3</sub> + 2HCl → 2NaCl + H<sub>2</sub>O + SO<sub>2</sub> + <b>S(s)↓</b>
+        </div>
+
+        <div class="stopwatch" id="timer">0.00s</div>
+        
+        <div class="flask-area">
+            <div class="reaction-cross"></div>
+            <div class="liquid-cloud" id="cloud"></div>
+            <svg class="flask-svg" viewBox="0 0 100 120">
+                <path d="M35,0 L65,0 L65,40 L95,110 Q100,120 85,120 L15,120 Q0,120 5,110 L35,40 Z" fill="none" stroke="#cbd5e1" stroke-width="2.5" />
+            </svg>
+        </div>
+        
+        <p style="margin-top:20px; color:#94a3b8;">Observe the black cross. It will disappear as Sulfur (S) forms.</p>
+    </div>
+
+    <div class="panel data-panel">
+        <h3 style="margin:0; color:var(--emerald);">Reaction Graph</h3>
+        <canvas id="rateChart" style="max-height: 250px;"></canvas>
+        
+        <table class="results-table">
+            <thead>
+                <tr>
+                    <th>Temp</th>
+                    <th>Conc</th>
+                    <th>Time (s)</th>
+                    <th>Rate (1/t)</th>
+                </tr>
+            </thead>
+            <tbody id="results-body"></tbody>
+        </table>
+        
+        <div id="scientific-box" style="font-size: 12px; margin-top:15px; color:#94a3b8; line-height:1.4;">
+            <b>Observation:</b> Select parameters and start.
+        </div>
+    </div>
+</div>
+
+<div class="lab-manual">
+    <h2 style="color:var(--indigo); margin-top:0;">Experiment Details: The Disappearing Cross</h2>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:30px;">
+        <div>
+            <h4 style="color:var(--emerald);">Theory</h4>
+            <p style="font-size:14px; color:#94a3b8;">
+                The rate of reaction is measured by timing how long it takes for a fixed amount of sulfur precipitate to form. 
+                As the <b>S(s)</b> particles accumulate, they scatter light, making the solution opaque and hiding the cross underneath.
+            </p>
+            
+
+[Image of chemical reaction rate factors]
+
+        </div>
+        <div>
+            <h4 style="color:var(--emerald);">Chemical Equation</h4>
+            <p style="font-family: 'Courier New', monospace; background:#000; padding:15px; border-radius:8px;">
+                Na<sub>2</sub>S<sub>2</sub>O<sub>3</sub>(aq) + 2HCl(aq) → 2NaCl(aq) + H<sub>2</sub>O(l) + SO<sub>2</sub>(g) + <b style="color:var(--accent);">S(s)</b>
+            </p>
+            <p style="font-size:13px; color:#64748b;">Note: The solid sulfur (S) is what creates the "cloudy" effect.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    let reactionRunning = false;
+    let time = 0;
+    let timerInterval;
+    let chart;
+
+    const ctx = document.getElementById('rateChart').getContext('2d');
+    chart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: [], datasets: [{ label: 'Rate (1/t)', data: [], borderColor: '#10b981', tension: 0.4 }] },
+        options: { scales: { y: { beginAtZero: true } } }
+    });
+
+    document.getElementById('input-conc').addEventListener('input', (e) => {
+        document.getElementById('conc-val').innerText = e.target.value;
+    });
+    document.getElementById('input-temp').addEventListener('input', (e) => {
+        document.getElementById('temp-val').innerText = e.target.value;
+    });
+
+    function startReaction() {
+        if(reactionRunning) return;
+        reactionRunning = true;
+        document.getElementById('start-btn').disabled = true;
+        time = 0;
+        
+        const conc = parseFloat(document.getElementById('input-conc').value);
+        const temp = parseFloat(document.getElementById('input-temp').value);
+        const catalyst = document.getElementById('input-catalyst').value === 'added' ? 2 : 1;
+
+        const tempFactor = Math.pow(1.5, (temp - 20) / 10);
+        const targetTime = 50 / (conc * tempFactor * catalyst);
+        
+        const cloud = document.getElementById('cloud');
+        cloud.style.opacity = 0;
+
+        timerInterval = setInterval(() => {
+            time += 0.1;
+            document.getElementById('timer').innerText = time.toFixed(2) + "s";
+            let progress = time / targetTime;
+            cloud.style.opacity = progress;
+
+            if (progress >= 1) {
+                endReaction(temp, conc, time);
+            }
+        }, 100);
+    }
+
+    function endReaction(t_val, c_val, finalTime) {
+        clearInterval(timerInterval);
+        reactionRunning = false;
+        document.getElementById('start-btn').disabled = false;
+        const rate = (1 / finalTime).toFixed(4);
+        
+        const tbody = document.getElementById('results-body');
+        tbody.innerHTML += `<tr><td>${t_val}°</td><td>${c_val}M</td><td>${finalTime.toFixed(2)}</td><td>${rate}</td></tr>`;
+
+        chart.data.labels.push(`${t_val}°/${c_val}M`);
+        chart.data.datasets[0].data.push(rate);
+        chart.update();
+
+        document.getElementById('scientific-box').innerHTML = `
+            <b>Analysis:</b><br> At ${t_val}°C, particles collide with ${t_val > 40 ? 'significant' : 'moderate'} energy. 
+            The cross obscured at ${finalTime.toFixed(2)}s.
+        `;
+    }
+
+    const simCtx = document.getElementById('collision-sim').getContext('2d');
+    function drawParticles() {
+        simCtx.clearRect(0,0,320,100);
+        const conc = document.getElementById('input-conc').value * 5;
+        const temp = document.getElementById('input-temp').value / 10;
+        simCtx.fillStyle = "#6366f1";
+        for(let i=0; i<conc; i++) {
+            let x = (Math.sin(Date.now()*0.002 * temp + i) * 50) + 100;
+            let y = (Math.cos(Date.now()*0.002 * temp + i) * 20) + 50;
+            simCtx.beginPath();
+            simCtx.arc(x + (i*20), y, 4, 0, Math.PI*2);
+            simCtx.fill();
+        }
+        requestAnimationFrame(drawParticles);
+    }
+    drawParticles();
+</script>
+
+</body>
+</html>
